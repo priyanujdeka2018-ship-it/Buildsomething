@@ -1,8 +1,10 @@
-# Bought music: never commit
-audio/*
-!audio/.gitkeep
-output/
-__pycache__/
-.pytest_cache/
-.venv/
+node_modules/
+dist/
+*.local
 .DS_Store
+# Audio is bought music: never commit
+*.mp3
+*.m4a
+*.wav
+*.flac
+__pycache__/
