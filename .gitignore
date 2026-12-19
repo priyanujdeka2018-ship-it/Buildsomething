@@ -1,0 +1,8 @@
+# Bought music: never commit
+audio/*
+!audio/.gitkeep
+output/
+__pycache__/
+.pytest_cache/
+.venv/
+.DS_Store
