@@ -56,7 +56,7 @@ npm run build        # static site in dist/ (also writes dist/sw.js for offline 
 npm run serve        # serve dist/ with the Cloudflare Pages headers (CSP etc.) on :4173
 ```
 
-End-to-end check in headless Chrome at phone size (renders the three sample medleys from a folder of
+End-to-end check in headless Chrome at phone size (renders every sample mix from a folder of
 audio named like `samples/sangeet/songs.csv`):
 
 ```bash
@@ -86,7 +86,7 @@ Deploying: see `docs/deploy.md` (Cloudflare Pages, free, auto-deploys from `main
 | `src/lib/precache.ts`, `pwa.svelte.ts` | Offline file list and service worker (written by `vite.config.ts`); install/update prompts |
 | `public/` | Manifest, icons (`tools/make-icons.py`), `_headers` for Cloudflare Pages, `robots.txt` |
 | `e2e/` | Phone-size browser check, Pages-like local server, stand-in audio script |
-| `samples/sangeet/` | The three sangeet medleys and song list (seed project) |
+| `samples/sangeet/` | The sangeet plan: song list and one CSV per mix (seed project) |
 | `tools/instrumental.py` | Laptop-only: vocals-free copy of a song with Demucs |
 
 Decisions and tradeoffs: `docs/decisions.md`.
