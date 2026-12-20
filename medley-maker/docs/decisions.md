@@ -77,3 +77,34 @@ medleys rendered to 4:25 / 4:15 / 4:00 (+0.04 s MP3 padding), 46/46 song-placeme
 about 20 s per medley, 3 s per preview. Not yet tested on a real iPhone or Android.
 
 **Left for Claude Code:** practice speed, printable cue sheet, Add to Home Screen (PWA), Cloudflare Pages deploy.
+
+## 2026-12-20: v2.1, practice speed, cue sheet, offline install, Cloudflare Pages
+
+**Moved into the `Buildsomething` repo as `medley-maker/`** with its two commits kept (git subtree), next to Career OS.
+
+**Practice speed uses the browser's own time-stretch** (`playbackRate` with `preservesPitch`, plus the
+`webkit`/`moz` names). Why: no extra library or processing, and it applies straight to the rendered file.
+Alternative: a WSOLA/phase-vocoder stretch in TypeScript (more control, but slow on phones and a lot to test).
+Tradeoff: sound quality at 80% depends on the browser; it is listening-only, so the export is never affected.
+Range 80–100% in 5% steps, remembered on the device. Renders are now kept per mix for the session (with a
+"made before your last changes" note), so any mix can be practised without making it again.
+
+**Cue sheet = print stylesheet + `window.print()`**, no PDF library. Why: phones already offer Print / Save as PDF
+from the print sheet, and it stays one A4 page up to about 20 blocks. Also shared as plain text (share sheet, else clipboard)
+because DJs and anchors usually get things on WhatsApp. Start times are mix positions, which match the
+rendered file because crossfades extend the outgoing block.
+
+**Offline: hand-written service worker generated at build time** (`vite.config.ts` lists `dist/` into `sw.js`),
+not vite-plugin-pwa/Workbox. Why: about 40 lines, no dependency to keep in step with Vite 8, and easy to read.
+Cache-first for a versioned set of files. A new version waits for the in-app "Reload" so a running page never
+loses its lazily loaded MP3 worker. `index.html` is cached as `./` only, because Pages redirects `/index.html`.
+
+**Cloudflare Pages via Git integration** (root dir `medley-maker`, `npm run build`, `dist`), no Wrangler, no
+GitHub Actions, no tokens. `_headers` adds a strict CSP (`connect-src 'self' blob:`), so the page cannot send audio
+anywhere even by mistake, plus noindex and long caching for hashed assets. `style-src` allows inline styles
+because Svelte and wavesurfer set them.
+
+**Verified:** 23 unit tests, svelte-check clean, and e2e in headless Chromium at iPhone size against a local server
+applying `_headers`: all three medleys 4:25 / 4:15 / 4:00 on target, practice speed measured at 0.88× wall-clock
+for 90%, pitch flag on, cue sheet one A4 page with all start times, text share, manifest and icons, service worker
+active, offline reload plus full render, no page errors or CSP violations. Not tested on a real iPhone or Android.

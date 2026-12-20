@@ -2,6 +2,7 @@
   import { app, current, openProject, newProject, addProject, deleteProject, toast } from '../lib/store.svelte';
   import { projectFromFile, projectToFile, sangeetProject } from '../lib/seed';
   import { canShareFile, download, pickText, safeFileName, shareFile } from '../lib/share';
+  import { pwa, install } from '../lib/pwa.svelte';
 
   let menu = $state<HTMLDetailsElement>();
   const close = () => menu && (menu.open = false);
@@ -34,6 +35,11 @@
     catch (e) { toast((e as Error).message); }
   }
   async function addSample() { close(); await addProject(sangeetProject()); toast('Added the sangeet sample project.'); }
+  async function addToHome() {
+    close();
+    if (pwa.canInstall) { await install(); return; }
+    toast('In Safari, tap the Share button (square with an arrow), then "Add to Home Screen". It then opens like an app and works offline.', 10000);
+  }
   async function remove() {
     close();
     const p = current();
@@ -57,7 +63,12 @@
       <button onclick={shareProject}>Share project file</button>
       <button onclick={openFile}>Open project file</button>
       <button onclick={addSample}>Add sangeet sample</button>
+      {#if pwa.canInstall || pwa.showIOSHint}<button onclick={addToHome}>Add to Home Screen</button>{/if}
       <button class="danger" onclick={remove}>Delete project</button>
+      <p class="menu-note tiny muted">
+        {pwa.offlineReady ? 'Works offline on this device ✓' : 'Offline use is set up after the first load online.'}
+        Your audio never leaves this device.
+      </p>
     </div>
   </details>
 </header>

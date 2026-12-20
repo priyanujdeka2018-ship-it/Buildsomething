@@ -1,12 +1,13 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
-  import { app, current, getFile } from '../lib/store.svelte';
+  import { app, current, getFile, setRender } from '../lib/store.svelte';
   import { renderPlan } from '../lib/engine';
   import { encodeMp3, encodeWav } from '../lib/encode';
   import { formatTime } from '../lib/time';
   import { canShareFile, download, safeFileName, shareFile } from '../lib/share';
+  import { applySpeed } from '../lib/speed';
   import { LENGTH_TOLERANCE, type Mix } from '../lib/types';
   import type { MixPlan } from '../lib/plan';
+  import SpeedPicker from './SpeedPicker.svelte';
 
   let { mix, plan }: { mix: Mix; plan: MixPlan } = $props();
   const project = $derived(current());
@@ -16,24 +17,26 @@
   let stage = $state('');
   let fraction = $state(0);
   let error = $state('');
-  let result = $state<{ mixId: string; blob: Blob; url: string; name: string; seconds: number; warnings: string[] } | null>(null);
+  let player = $state<HTMLAudioElement>();
 
   const missingFiles = $derived([...new Set(plan.clips.filter((c) => c.songId && !app.files[c.songId]).map((c) => c.title))]);
   const blocked = $derived(plan.issues.length > 0 || missingFiles.length > 0 || plan.total === 0);
+  /** Changes whenever anything that affects the sound changes. */
+  const signature = $derived(JSON.stringify([plan.clips, output, mix.endFade]));
 
   async function render() {
     busy = true; error = ''; fraction = 0;
     const started = performance.now();
+    const sig = signature, mixId = mix.id, title = mix.title, format = output.format;
     try {
       const r = await renderPlan(plan, output, getFile, (s, f) => { stage = s; fraction = f * 0.6; });
       let blob: Blob;
-      if (output.format === 'mp3') {
+      if (format === 'mp3') {
         stage = 'Making the MP3';
         blob = await encodeMp3(r.channels, r.sampleRate, output.kbps, (f) => (fraction = 0.6 + f * 0.4));
       } else { stage = 'Making the WAV'; blob = encodeWav(r.channels, r.sampleRate); }
-      if (result) URL.revokeObjectURL(result.url);
-      result = { mixId: mix.id, blob, url: URL.createObjectURL(blob), name: safeFileName(mix.title, output.format),
-        seconds: r.channels[0].length / r.sampleRate, warnings: r.warnings };
+      setRender(mixId, { blob, url: URL.createObjectURL(blob), name: safeFileName(title, format),
+        seconds: r.channels[0].length / r.sampleRate, warnings: r.warnings, signature: sig });
       stage = `Done in ${Math.round((performance.now() - started) / 1000)} s`;
       fraction = 1;
     } catch (e) {
@@ -41,12 +44,17 @@
     } finally { busy = false; }
   }
   async function share() {
-    if (!result) return;
-    if (!(await shareFile(result.blob, result.name, mix.title))) download(result.blob, result.name);
+    if (!shown) return;
+    if (!(await shareFile(shown.blob, shown.name, mix.title))) download(shown.blob, shown.name);
   }
-  onDestroy(() => { if (result) URL.revokeObjectURL(result.url); });
 
-  const shown = $derived(result && result.mixId === mix.id ? result : null);
+  const shown = $derived(app.renders[mix.id] ?? null);
+  const stale = $derived(!!shown && shown.signature !== signature);
+  // A new mix shown in the panel starts with a clean status line.
+  $effect(() => { mix.id; stage = ''; error = ''; });
+  // Keep the practice speed on the player, including after a new file is loaded into it.
+  $effect(() => { if (player) applySpeed(player, app.speed); });
+  const keepSpeed = () => player && applySpeed(player, app.speed);
   const verdict = $derived.by(() => {
     if (!shown || !mix.target) return null;
     const off = shown.seconds - mix.target;
@@ -84,7 +92,7 @@
   {/if}
 
   <button class="btn primary block" onclick={render} disabled={busy || blocked}>
-    {busy ? 'Working…' : `Make ${formatTime(plan.total)} ${output.format.toUpperCase()}`}
+    {busy ? 'Working…' : `${shown ? 'Remake' : 'Make'} ${formatTime(plan.total)} ${output.format.toUpperCase()}`}
   </button>
 
   {#if busy || stage}
@@ -96,12 +104,14 @@
   {#if error}<p class="small danger" style="margin:0">{error}</p>{/if}
 
   {#if shown}
-    <audio controls src={shown.url}></audio>
+    {#if stale}<p class="small warn" style="margin:0">Made before your last changes. Remake to hear them.</p>{/if}
+    <audio controls src={shown.url} bind:this={player} onloadedmetadata={keepSpeed} onplay={keepSpeed}></audio>
     <p class="small" style="margin:0">
       {formatTime(shown.seconds)}
       {#if verdict}<span class={{ ok: verdict.ok, warn: !verdict.ok }}>· {verdict.ok ? 'on target ✓' : `${Math.round(verdict.off)} s off target`}</span>{/if}
       · {(shown.blob.size / 1048576).toFixed(1)} MB
     </p>
+    <SpeedPicker seconds={shown.seconds} />
     {#each shown.warnings as w}<p class="small warn" style="margin:0">⚠ {w}</p>{/each}
     <div class="row">
       <button class="btn grow" onclick={() => download(shown.blob, shown.name)}>Download</button>

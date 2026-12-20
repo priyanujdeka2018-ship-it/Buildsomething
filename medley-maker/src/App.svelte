@@ -5,6 +5,8 @@
   import SongList from './components/SongList.svelte';
   import MixEditor from './components/MixEditor.svelte';
   import SongEditor from './components/SongEditor.svelte';
+  import CueSheet from './components/CueSheet.svelte';
+  import { pwa, applyUpdate } from './lib/pwa.svelte';
 
   onMount(() => { init(); });
 
@@ -45,6 +47,15 @@
   {#key app.editingSongId}
     <SongEditor songId={app.editingSongId} />
   {/key}
+{/if}
+
+{#if app.ready}<CueSheet />{/if}
+
+{#if pwa.updateReady}
+  <div class="update card row" role="status">
+    <span class="grow small">A new version is ready.</span>
+    <button class="btn small primary" onclick={applyUpdate}>Reload</button>
+  </div>
 {/if}
 
 {#if app.toast}

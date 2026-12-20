@@ -1,7 +1,7 @@
 {
   "name": "medley-maker",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
@@ -9,7 +9,8 @@
     "preview": "vite preview --host",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run",
-    "e2e": "node e2e/render-check.mjs"
+    "e2e": "node e2e/render-check.mjs",
+    "serve": "node e2e/serve.mjs 4173"
   },
   "dependencies": {
     "@breezystack/lamejs": "^1.2.7",

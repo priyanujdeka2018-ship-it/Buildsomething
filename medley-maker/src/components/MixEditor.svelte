@@ -6,6 +6,8 @@
   import { formatTime, parseTime } from '../lib/time';
   import { mixFromCsv, mixToCsv } from '../lib/csv';
   import { download, pickText, safeFileName, songColour } from '../lib/share';
+  import { applySpeed } from '../lib/speed';
+  import { buildCueSheet, cueSheetText } from '../lib/cuesheet';
   import { LENGTH_TOLERANCE, uid, type Clip, type Mix } from '../lib/types';
   import ClipCard from './ClipCard.svelte';
   import TransitionChip from './TransitionChip.svelte';
@@ -72,6 +74,18 @@
       toast([`Imported ${m.clips.length} blocks.`, newSongs.length ? `${newSongs.length} new song(s) need files.` : '', ...warnings].filter(Boolean).join(' '), 7000);
     } catch (e) { toast((e as Error).message, 7000); }
   }
+  function printCueSheet() {
+    closeMenu();
+    // The sheet itself is <CueSheet> in App.svelte, shown only when printing.
+    requestAnimationFrame(() => window.print());
+  }
+  async function shareCueSheet() {
+    closeMenu(); if (!mix || !plan) return;
+    const text = cueSheetText(buildCueSheet(mix, plan, project.name));
+    try { await navigator.share({ title: mix.title, text }); return; } catch (e) { if ((e as Error).name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(text); toast('Cue sheet copied. Paste it into WhatsApp or a note.'); }
+    catch { download(new Blob([text], { type: 'text/plain' }), safeFileName(`${mix.title} cue sheet`, 'txt')); }
+  }
   function onTarget() {
     if (!mix) return;
     const t = targetText.trim() ? parseTime(targetText) : null;
@@ -118,6 +132,7 @@
       if (previewUrl) URL.revokeObjectURL(previewUrl);
       previewUrl = URL.createObjectURL(encodeWav(r.channels, r.sampleRate));
       previewEl.src = previewUrl;
+      applySpeed(previewEl, app.speed);
       await previewEl.play();
     } catch (e) { toast((e as Error).message, 6000); }
     finally { previewing = -1; }
@@ -141,6 +156,8 @@
         <details class="menu" bind:this={menu}>
           <summary class="btn icon" aria-label="Mix menu">⋯</summary>
           <div class="menu-items">
+            <button onclick={printCueSheet}>Print cue sheet (DJ &amp; anchor)</button>
+            <button onclick={shareCueSheet}>Share cue sheet as text</button>
             <button onclick={duplicate}>Duplicate mix (try a variation)</button>
             <button onclick={importCsv}>Import CSV as new mix</button>
             <button onclick={exportCsv}>Export as CSV</button>
@@ -153,8 +170,9 @@
           <b>{formatTime(plan.total)}</b>
           {#if status}<span class="small">of {formatTime(mix.target!)} {status.ok ? '✓' : `(${status.off > 0 ? '+' : ''}${Math.round(status.off)} s)`}</span>{/if}
         </div>
-        <div class="row small">
+        <div class="row small wrapline">
           <label class="row">Target <input class="field time" bind:value={targetText} onchange={onTarget} placeholder="none" inputmode="decimal" /></label>
+          <button class="btn small" onclick={printCueSheet} disabled={!mix.clips.length}>🖨 Cue sheet</button>
           <label class="row">End fade
             <select class="field" style="width:auto" bind:value={mix.endFade}>{#each [0, 1, 2, 3, 5, 8] as s}<option value={s}>{s} s</option>{/each}</select>
           </label>

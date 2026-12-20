@@ -3,6 +3,18 @@ import { db, probeDuration, requestPersistence, type FileInfo } from './db';
 import { matchFile, titleFromFile } from './match';
 import { emptyProject, sangeetProject } from './seed';
 import { uid, type Mix, type Project, type Song } from './types';
+import { loadSpeed } from './speed';
+
+/** A finished render, kept for this session so every mix can be played (and practised) without re-making it. */
+export interface RenderedMix {
+  blob: Blob;
+  url: string;
+  name: string;
+  seconds: number;
+  warnings: string[];
+  /** What the mix looked like when it was made, to spot later edits. */
+  signature: string;
+}
 
 export const app = $state({
   ready: false,
@@ -13,7 +25,17 @@ export const app = $state({
   files: {} as Record<string, FileInfo>,
   toast: '',
   editingSongId: null as string | null,
+  /** Practice playback speed (0.8–1), listening only. */
+  speed: loadSpeed(),
+  /** Rendered files by mix id (memory only; cleared on reload). */
+  renders: {} as Record<string, RenderedMix>,
 });
+
+export function setRender(mixId: string, r: RenderedMix): void {
+  const old = app.renders[mixId];
+  if (old) URL.revokeObjectURL(old.url);
+  app.renders[mixId] = r;
+}
 
 export function current(): Project {
   return app.projects.find((p) => p.id === app.currentId) ?? app.projects[0];

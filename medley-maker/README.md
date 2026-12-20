@@ -20,6 +20,19 @@ three medleys preloaded, waiting for their song files.
 4. **Make the medley.** Renders, levels every song to the same loudness, and checks the length against the
    target (within 10 s). Then Download or Share (WhatsApp, Files, AirDrop on phones).
 
+5. **Practise.** Under the finished medley, pick a **Practice speed** (80–100%). It plays slower at the same
+   pitch, which helps when learning steps. This is for listening only: Download and Share always give the 100% file.
+   Each mix keeps its last render until you reload, so you can switch between mixes and play any of them.
+   Transition previews (▶ Hear) use the same speed.
+6. **Cue sheet.** **🖨 Cue sheet** (or the mix's ⋯ menu) prints one page for the DJ and anchor: each song's start
+   time in the medley, length, how it hands over to the next song, and the note. **Share cue sheet as text** sends
+   the same list to WhatsApp or copies it.
+
+**Add to Home Screen.** iPhone: open the site in Safari, tap Share, then *Add to Home Screen*. Android: Chrome
+offers *Install app*, or use the project ⋯ menu. Once it has loaded online, it opens and makes medleys with no
+network at all. On iPhone, adding it to the Home Screen also stops Safari clearing your stored songs after a
+week without use.
+
 Other things in the menus: new projects and mixes, duplicate a mix to try a variation, import/export a mix as
 CSV (plan it in Excel), share a project file (the plan only, no audio), output format and loudness.
 
@@ -37,16 +50,24 @@ npm install
 npm run dev          # local server; open the printed address on your phone (same Wi-Fi)
 npm test             # timing, loudness, mixing, CSV and matching tests (no browser needed)
 npm run check        # type check
-npm run build        # static site in dist/
+npm run build        # static site in dist/ (also writes dist/sw.js for offline use)
+npm run serve        # serve dist/ with the Cloudflare Pages headers (CSP etc.) on :4173
 ```
 
 End-to-end check in headless Chrome at phone size (renders the three sample medleys from a folder of
 audio named like `samples/sangeet/songs.csv`):
 
 ```bash
-npm run build && npx vite preview --port 4173 &
+e2e/make-test-audio.sh <audio-folder>          # stand-in tracks (needs ffmpeg), or use your own
+npm run build && npm run serve &
 CHROME=/path/to/chrome node e2e/render-check.mjs <audio-folder> <output-folder>
 ```
+
+It also checks practice speed (playback really runs at 0.9×, pitch kept), that the cue sheet prints on one A4 page,
+the install manifest and icons, and an offline reload followed by a full render. It also fails on any page error or
+CSP violation. It prints PASS/FAIL per check and exits non-zero on failure.
+
+Deploying: see `docs/deploy.md` (Cloudflare Pages, free, auto-deploys from `main`).
 
 ## Layout
 
@@ -58,7 +79,11 @@ CHROME=/path/to/chrome node e2e/render-check.mjs <audio-folder> <output-folder>
 | `src/lib/engine.ts` | Browser decoding, one song at a time, then mixing |
 | `src/lib/encode.ts`, `mp3.worker.ts` | WAV writer; MP3 encoder in a background worker |
 | `src/lib/db.ts`, `store.svelte.ts` | On-device storage (IndexedDB) and app state |
-| `src/components/` | Screens: songs, song editor, mix editor, render panel |
+| `src/components/` | Screens: songs, song editor, mix editor, render panel, speed picker, printed cue sheet |
+| `src/lib/speed.ts`, `cuesheet.ts` | Practice speed; cue sheet rows and text |
+| `src/lib/precache.ts`, `pwa.svelte.ts` | Offline file list and service worker (written by `vite.config.ts`); install/update prompts |
+| `public/` | Manifest, icons (`tools/make-icons.py`), `_headers` for Cloudflare Pages, `robots.txt` |
+| `e2e/` | Phone-size browser check, Pages-like local server, stand-in audio script |
 | `samples/sangeet/` | The three sangeet medleys and song list (seed project) |
 | `tools/instrumental.py` | Laptop-only: vocals-free copy of a song with Demucs |
 
