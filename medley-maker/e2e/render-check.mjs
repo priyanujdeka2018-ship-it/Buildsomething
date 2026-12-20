@@ -1,5 +1,5 @@
 // End-to-end check in headless Chrome at phone size: add files, set a start point, preview a
-// transition, render all three sample medleys, save them for analysis, and take screenshots.
+// transition, render every sample mix, save them for analysis, and take screenshots.
 // Then: practice speed, printed cue sheet (must be one page), install manifest, offline reload + render.
 // Usage: npm run build && node e2e/serve.mjs 4173 &  then  node e2e/render-check.mjs <audio-dir> <out-dir>
 // (e2e/serve.mjs applies dist/_headers like Cloudflare Pages, so the CSP is enforced; vite preview doesn't.)
@@ -50,7 +50,7 @@ await page.waitForTimeout(500);
 await page.screenshot({ path: join(outDir, '2-songs-added.png'), fullPage: true });
 
 // Song editor: nudge Ek Din Aap's start point by +1 s, then back
-await page.locator('article', { hasText: 'Ek Din Aap' }).getByRole('button', { name: 'Set start' }).click();
+await page.locator('article', { hasText: 'Ek Din Aap Yun Humko' }).getByRole('button', { name: 'Set start' }).click();
 await page.getByText('Loading waveform').waitFor({ state: 'detached', timeout: 30000 });
 await page.getByRole('button', { name: '+1 s' }).click();
 await page.waitForTimeout(400);
@@ -96,11 +96,11 @@ const speed = await page.evaluate(async () => {
 });
 console.log('practice speed:', JSON.stringify(speed));
 check(speed.rate === 0.9 && speed.pitch === true && Math.abs(speed.ratio - 0.9) < 0.08, 'practice speed 90% with pitch kept');
-check(await page.getByText(/Plays in 4:\d\d/).isVisible(), 'practice run length shown');
+check(await page.getByText(/Plays in \d+:\d\d/).isVisible(), 'practice run length shown');
 await page.locator('.render').screenshot({ path: join(outDir, '6-render-panel.png') });
 
 // Switch away and back: the earlier medley is still there to play (no re-render).
-await chips.nth(0).click();
+await page.getByRole('tab', { name: 'Medley 1' }).click();
 check(await page.locator('.render audio').count() === 1, 'rendered medley kept when switching mixes');
 
 // Cue sheet: printed as exactly one page, with every block's start time.
@@ -136,7 +136,7 @@ check(await page.evaluate(() => localStorage.getItem('medley-maker:speed')) === 
 await context.setOffline(true);
 await page.reload();
 await page.getByRole('button', { name: 'Mixes' }).click();
-check(await page.getByRole('tab').count() === 3, 'app opens offline');
+check(await page.getByRole('tab').count() === 9, 'app opens offline');
 await page.getByRole('tab').nth(2).click();
 await page.getByRole('button', { name: /^Make / }).click();
 await page.getByText(/^Done in/).waitFor({ timeout: 300000 });

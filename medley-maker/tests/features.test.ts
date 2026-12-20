@@ -75,3 +75,47 @@ describe('offline precache list', () => {
     expect(list).toEqual(['./', './assets/index-a1.js', './assets/mp3.worker-b2.js', './icons/icon-192.png', './manifest.webmanifest']);
   });
 });
+
+describe('sangeet plan (seed project)', () => {
+  // Lengths from the plan document, in plan order.
+  const expected: Record<string, string> = {
+    'split-a.csv': '1:30', 'split-b.csv': '4:00', 'medley-1.csv': '4:25', 'medley-2.csv': '4:15', 'medley-3.csv': '4:00',
+    'variation-e.csv': '4:15', 'variation-f.csv': '4:15', 'variation-g.csv': '4:20', 'variation-h.csv': '4:30',
+  };
+  const mixes = Object.keys(expected).map((file) => ({ file, ...mixFromCsv(read(file), file, songs) }));
+
+  it('has the 8 core songs, the backup and the 5 option tracks', () => {
+    expect(songs).toHaveLength(14);
+    for (const id of ['main-agar-kahoon', 'saanso-ko-saanso', 'are-re-are', 'gori-gori', 'pretty-woman', 'maahi-ve']) {
+      expect(songs.some((s) => s.id === id)).toBe(true);
+    }
+    expect(songs.find((s) => s.id === 'kkhh-instrumental')!.inPoint).toBe(72);
+  });
+
+  it.each(Object.entries(expected))('%s runs %s with every song known and no problems', (file, length) => {
+    const m = mixes.find((x) => x.file === file)!;
+    expect(m.newSongs).toEqual([]);
+    const plan = planMix(m.mix, songs);
+    expect(plan.issues).toEqual([]);
+    expect(buildCueSheet(m.mix, plan, 'Sangeet').total).toBe(length);
+  });
+
+  it('follows the DJ notes', () => {
+    const slow = new Set(['kkhh-title', 'ek-din-aap', 'suno-na', 'saanso-ko-saanso']);
+    const upbeat = new Set(['ladki-badi-anjani', 'koi-mil-gaya', 'aankhein-khuli', 'are-re-are', 'gori-gori', 'pretty-woman', 'maahi-ve']);
+    for (const { file, mix } of mixes) {
+      mix.clips.slice(0, -1).forEach((c, i) => {
+        const next = mix.clips[i + 1].songId!;
+        const where = `${file} block ${i + 1}`;
+        // KKHH instrumental -> vocals: seamless join
+        if (c.songId === 'kkhh-instrumental' && next === 'kkhh-title') expect([where, c.transition, c.seconds]).toEqual([where, 'crossfade', 1]);
+        // into the violin bridge from a romantic song: fade down
+        if (next === 'mohabbatein-theme' && slow.has(c.songId!)) expect([where, c.transition]).toEqual([where, 'fadedown']);
+        // out of the violin bridge, and between upbeat songs: hard cuts
+        if (upbeat.has(next) && (c.songId === 'mohabbatein-theme' || upbeat.has(c.songId!))) expect([where, c.transition]).toEqual([where, 'cut']);
+        // between slow and mid-tempo songs: soft 1.5–2 s crossfades
+        if (slow.has(c.songId!) && slow.has(next)) expect([where, c.transition, c.seconds >= 1.5 && c.seconds <= 2]).toEqual([where, 'crossfade', true]);
+      });
+    }
+  });
+});

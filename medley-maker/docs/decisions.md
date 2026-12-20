@@ -108,3 +108,21 @@ because Svelte and wavesurfer set them.
 applying `_headers`: all three medleys 4:25 / 4:15 / 4:00 on target, practice speed measured at 0.88× wall-clock
 for 90%, pitch flag on, cue sheet one A4 page with all start times, text share, manifest and icons, service worker
 active, offline reload plus full render, no page errors or CSP violations. Not tested on a real iPhone or Android.
+
+## 2026-12-20: seed project = the full sangeet plan
+
+**Seed now follows "Sangeet Couple Medley: Master Song Pool & All Variations".** Six songs added (Main Agar
+Kahoon backup, plus Saanso Ko Saanso, Are Re Are, Gori Gori, Pretty Woman, Maahi Ve), and six mixes: Split A/B and
+Variations E–H. Medleys 1–3 already matched the plan's times and notes; only their titles changed.
+Each mix is its own CSV in `samples/sangeet/`, so it can be edited in Excel and re-imported.
+
+**Transitions from the DJ notes** (the plan gives none per variation): KKHH instrumental → vocals 1 s crossfade;
+2 s crossfades between slow songs; 2 s fade down into the violin bridge; hard cuts out of it and between upbeat
+songs. A test checks every mix against these rules.
+
+**End fade 8 s on open finales** (Aankhein Khuli, Maahi Ve) instead of 3 s, since the plan says not to end
+abruptly: the DJ should keep the track playing as guests join. 3 s kept where the mix ends on a pose (Split A,
+Medley 2). Tradeoff: the last 8 s of the file get quieter. If the DJ plays on from the original track, the cue
+sheet's "End: fade out 8 s" row shows where to take over.
+
+**Existing devices keep their old project**; "Add sangeet sample" in the project menu adds the new one.

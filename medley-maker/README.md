@@ -5,8 +5,10 @@ on its waveform, arrange blocks with cuts, crossfades and fade-downs, hear any t
 evenly levelled MP3 or WAV to download or share. Everything runs in the browser on the device; audio is
 never uploaded.
 
-The first project is the sangeet trial (Notion: Wedding HQ › Deliverables › "Sangeet medley options 1–3"):
-three medleys preloaded, waiting for their song files.
+The first project is the sangeet couple medley plan ("Master Song Pool & All Variations"): 14 songs (8 core,
+the Main Agar Kahoon backup, 5 option tracks) and 9 mixes. These are Split A (entry) and Split B (performance),
+Medleys 1–3, and Variations E–H, with transitions set from the plan's DJ notes. They're waiting for their song files.
+To try the backup, duplicate a mix and pick Main Agar Kahoon in place of Ek Din Aap.
 
 ## Use it
 
