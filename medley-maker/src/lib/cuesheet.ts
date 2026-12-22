@@ -8,7 +8,7 @@ export interface CueRow {
   start: string;
   song: string;
   length: string;
-  /** Where in the original track the block starts (blank for silence). */
+  /** Where in the original track the block starts (blank for silence, or from the very beginning). */
   from: string;
   transition: string;
   note: string;
@@ -22,11 +22,9 @@ export interface CueSheet {
   rows: CueRow[];
 }
 
-const whole = (s: number) => formatTime(s, Number.isInteger(Math.round(s * 10) / 10) ? 0 : 1);
-
-export function transitionText(pc: PlannedClip, endFade: number): string {
+export function transitionText(pc: PlannedClip): string {
   switch (pc.transition) {
-    case 'end': return endFade > 0 ? `End: fade out ${endFade} s` : 'End';
+    case 'end': return pc.seconds > 0 ? `End: fade out ${pc.seconds} s` : 'End';
     case 'cut': return 'Cut';
     case 'crossfade': return pc.seconds > 0 ? `Crossfade ${pc.seconds} s` : 'Cut';
     case 'fadedown': return `Fade down ${pc.seconds} s`;
@@ -37,15 +35,15 @@ export function buildCueSheet(mix: Mix, plan: MixPlan, projectName: string): Cue
   return {
     title: mix.title,
     project: projectName,
-    total: whole(plan.total),
-    target: mix.target ? whole(mix.target) : '',
+    total: formatTime(plan.total),
+    target: mix.target ? formatTime(mix.target) : '',
     rows: plan.clips.map((pc, i) => ({
       n: i + 1,
-      start: whole(pc.start),
+      start: formatTime(pc.start),
       song: pc.title,
-      length: whole(pc.slot),
-      from: pc.kind === 'song' ? whole(pc.sourceIn) : '',
-      transition: transitionText(pc, mix.endFade),
+      length: formatTime(pc.slot),
+      from: pc.kind === 'song' && pc.sourceIn > 0 ? formatTime(pc.sourceIn) : '',
+      transition: transitionText(pc),
       note: mix.clips[i]?.note?.trim() ?? '',
     })),
   };

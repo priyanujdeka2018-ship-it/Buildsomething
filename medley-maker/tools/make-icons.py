@@ -25,6 +25,6 @@ def icon(size: int) -> Image.Image:
     return img.resize((size, size), Image.LANCZOS)
 
 OUT.mkdir(parents=True, exist_ok=True)
-for name, size in [("icon-192.png", 192), ("icon-512.png", 512), ("maskable-512.png", 512), ("apple-touch-icon.png", 180), ("favicon-32.png", 32)]:
+for name, size in [("icon-192.png", 192), ("icon-512.png", 512), ("apple-touch-icon.png", 180), ("favicon-32.png", 32)]:
     icon(size).save(OUT / name, optimize=True)
 print("wrote", sorted(p.name for p in OUT.iterdir()))

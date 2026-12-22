@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { planMix } from '../src/lib/plan';
 import { mixFromCsv } from '../src/lib/csv';
-import { songsFromCsv } from '../src/lib/seed';
+import { SANGEET_MIXES, songsFromCsv } from '../src/lib/seed';
 import { applySpeed, clampSpeed, practiceSeconds, speedLabel } from '../src/lib/speed';
 import { buildCueSheet, cueSheetText } from '../src/lib/cuesheet';
 import { precacheList } from '../src/lib/precache';
 
 const read = (p: string) => readFileSync(new URL(`../samples/sangeet/${p}`, import.meta.url), 'utf8');
 const songs = songsFromCsv(read('songs.csv'));
-const medley1 = mixFromCsv(read('medley-1.csv'), 'Medley 1', songs).mix;
+const medley1 = mixFromCsv(read('medley-1.csv'), 'Medley 1', songs).mix; // default 3 s end fade
 medley1.target = 265;
 
 describe('practice speed', () => {
@@ -82,7 +82,9 @@ describe('sangeet plan (seed project)', () => {
     'split-a.csv': '1:30', 'split-b.csv': '4:00', 'medley-1.csv': '4:25', 'medley-2.csv': '4:15', 'medley-3.csv': '4:00',
     'variation-e.csv': '4:15', 'variation-f.csv': '4:15', 'variation-g.csv': '4:20', 'variation-h.csv': '4:30',
   };
-  const mixes = Object.keys(expected).map((file) => ({ file, ...mixFromCsv(read(file), file, songs) }));
+  const mixes = SANGEET_MIXES.map(({ file, title, csv }) => ({ file, ...mixFromCsv(csv, title, songs) }));
+
+  it('checks every shipped mix', () => expect(mixes.map((m) => m.file)).toEqual(Object.keys(expected)));
 
   it('has the 8 core songs, the backup and the 5 option tracks', () => {
     expect(songs).toHaveLength(14);

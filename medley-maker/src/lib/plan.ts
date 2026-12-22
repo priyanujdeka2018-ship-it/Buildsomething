@@ -19,6 +19,7 @@ export interface PlannedClip {
   /** Where to read from in the original track. */
   sourceIn: number;
   transition: TransitionType | 'end';
+  /** Length of that transition; on the last block, the end fade. */
   seconds: number;
   fadeIn: Fade;
   fadeOut: Fade;
@@ -51,7 +52,7 @@ export function planMix(mix: Mix, songs: Song[]): MixPlan {
     if (!(clip.length > 0)) issues.push({ clipIndex: i, message: 'Length must be more than 0.' });
 
     const transition: TransitionType | 'end' = isLast ? 'end' : clip.transition;
-    const seconds = transition === 'cut' || transition === 'end' ? 0 : Math.max(0, clip.seconds);
+    const seconds = transition === 'end' ? Math.min(mix.endFade, clip.length) : transition === 'cut' ? 0 : Math.max(0, clip.seconds);
     if ((transition === 'crossfade' || transition === 'fadedown') && seconds >= clip.length) {
       issues.push({ clipIndex: i, message: `A ${seconds}s ${transition === 'crossfade' ? 'crossfade' : 'fade'} is longer than this ${clip.length}s block.` });
     }
@@ -61,7 +62,7 @@ export function planMix(mix: Mix, songs: Song[]): MixPlan {
     else if (prev && prev.transition === 'fadedown') fadeIn = { curve: 'linear', seconds: Math.min(1, prev.seconds / 2) };
 
     let fadeOut: Fade;
-    if (transition === 'end') fadeOut = { curve: 'linear', seconds: Math.min(mix.endFade, clip.length) };
+    if (transition === 'end') fadeOut = { curve: 'linear', seconds };
     else if (transition === 'crossfade' && seconds > 0) fadeOut = { curve: 'equal', seconds };
     else if (transition === 'fadedown') fadeOut = { curve: 'linear', seconds: seconds || EDGE_FADE };
     else fadeOut = { curve: 'linear', seconds: EDGE_FADE };

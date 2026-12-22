@@ -2,17 +2,15 @@
 
 interface InstallPromptEvent extends Event { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }> }
 
-const nav = typeof navigator !== 'undefined' ? navigator : undefined;
-const isIOS = !!nav && (/iPad|iPhone|iPod/.test(nav.userAgent) || (nav.platform === 'MacIntel' && nav.maxTouchPoints > 1));
-const standalone = typeof window !== 'undefined' &&
-  (window.matchMedia?.('(display-mode: standalone)').matches || (nav as Navigator & { standalone?: boolean })?.standalone === true);
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = matchMedia('(display-mode: standalone)').matches ||
+  (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
 export const pwa = $state({
   /** Android / desktop Chrome: the browser offered an install prompt we can show from the menu. */
   canInstall: false,
   /** iPhone/iPad in Safari, not yet on the Home Screen: show the Share → Add to Home Screen steps. */
   showIOSHint: isIOS && !standalone,
-  installed: standalone,
   offlineReady: false,
   updateReady: false,
 });
@@ -26,7 +24,7 @@ export function registerPwa(): void {
     deferred = e as InstallPromptEvent;
     pwa.canInstall = true;
   });
-  window.addEventListener('appinstalled', () => { pwa.canInstall = false; pwa.installed = true; deferred = null; });
+  window.addEventListener('appinstalled', () => { pwa.canInstall = false; deferred = null; });
 
   if (!('serviceWorker' in navigator) || !import.meta.env.PROD) return;
   const hadController = !!navigator.serviceWorker.controller;
@@ -48,8 +46,8 @@ export function registerPwa(): void {
       check();
       sw.addEventListener('statechange', check);
     };
-    if (reg.waiting && navigator.serviceWorker.controller) { waiting = reg.waiting; pwa.updateReady = true; }
     if (reg.active) pwa.offlineReady = true;
+    watch(reg.waiting);
     watch(reg.installing);
     reg.addEventListener('updatefound', () => watch(reg.installing));
     // Look for a new version when the app comes back to the front (phones keep PWAs open for days).
@@ -66,6 +64,5 @@ export async function install(): Promise<void> {
 }
 
 export function applyUpdate(): void {
-  if (waiting) waiting.postMessage('skip-waiting');
-  else location.reload();
+  waiting?.postMessage('skip-waiting');
 }

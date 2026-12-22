@@ -32,9 +32,14 @@ export const app = $state({
 });
 
 export function setRender(mixId: string, r: RenderedMix): void {
-  const old = app.renders[mixId];
-  if (old) URL.revokeObjectURL(old.url);
+  dropRender(mixId);
   app.renders[mixId] = r;
+}
+function dropRender(mixId: string): void {
+  const old = app.renders[mixId];
+  if (!old) return;
+  URL.revokeObjectURL(old.url);
+  delete app.renders[mixId];
 }
 
 export function current(): Project {
@@ -99,6 +104,7 @@ export async function newProject(name: string): Promise<void> {
 }
 
 export async function deleteProject(project: Project): Promise<void> {
+  for (const m of project.mixes) dropRender(m.id);
   await db.deleteProject($state.snapshot(project) as Project).catch(() => {});
   app.projects = app.projects.filter((p) => p.id !== project.id);
   if (!app.projects.length) app.projects = [sangeetProject()];
@@ -156,6 +162,12 @@ export async function removeSong(songId: string): Promise<void> {
   for (const m of project.mixes) m.clips = m.clips.filter((c) => c.songId !== songId);
   delete app.files[songId];
   await db.deleteFile(project.id, songId).catch(() => {});
+}
+
+export function removeMix(mixId: string): void {
+  const project = current();
+  project.mixes = project.mixes.filter((m) => m.id !== mixId);
+  dropRender(mixId);
 }
 
 /** Which songs are used where, and the longest any of their blocks runs (for the editor's highlight). */

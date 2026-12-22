@@ -4,7 +4,7 @@
   import { formatTime } from '../lib/time';
 
   /** Length of what's being played, to show how long a practice run takes. */
-  let { seconds = 0 }: { seconds?: number } = $props();
+  let { seconds }: { seconds: number } = $props();
 
   function choose(s: number) { app.speed = s; saveSpeed(s); }
 </script>
@@ -20,7 +20,7 @@
   </div>
   <p class="tiny muted" style="margin:4px 0 0">
     {#if app.speed < 1}
-      Same pitch, slower. {#if seconds}Plays in {formatTime(practiceSeconds(seconds, app.speed), 0)}.{/if}
+      Same pitch, slower. Plays in {formatTime(practiceSeconds(seconds, app.speed), 0)}.
     {/if}
     For listening only: the downloaded file is always 100%.
   </p>

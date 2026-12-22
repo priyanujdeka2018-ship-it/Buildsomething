@@ -28,7 +28,7 @@
           <tr>
             <td class="n">{r.n}</td>
             <td class="t"><b>{r.start}</b></td>
-            <td>{r.song}{#if r.from && r.from !== '0:00'}<span class="from">from {r.from} in track</span>{/if}</td>
+            <td>{r.song}{#if r.from}<span class="from">from {r.from} in track</span>{/if}</td>
             <td class="t">{r.length}</td>
             <td class="tr">{r.transition}</td>
             <td class="note">{r.note}</td>

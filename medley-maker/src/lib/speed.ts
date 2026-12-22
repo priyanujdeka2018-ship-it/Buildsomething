@@ -3,15 +3,12 @@
  * Uses the browser's own time-stretching on <audio> (playbackRate with preservesPitch on).
  */
 export const SPEEDS = [0.8, 0.85, 0.9, 0.95, 1] as const;
-export const MIN_SPEED = 0.8;
-export const MAX_SPEED = 1;
 
 /** Any value -> the nearest allowed practice speed (80–100% in 5% steps). */
 export function clampSpeed(value: unknown): number {
   const n = typeof value === 'number' ? value : parseFloat(String(value));
   if (!Number.isFinite(n)) return 1;
-  const c = Math.min(MAX_SPEED, Math.max(MIN_SPEED, n));
-  return SPEEDS.reduce((best, s) => (Math.abs(s - c) < Math.abs(best - c) ? s : best), 1 as number);
+  return SPEEDS.reduce((best, s) => (Math.abs(s - n) < Math.abs(best - n) ? s : best), 1 as number);
 }
 
 /** 0.9 -> '90%' */

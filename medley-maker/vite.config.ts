@@ -1,25 +1,22 @@
 import { defineConfig, type Plugin, type ResolvedConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
-import { precacheList, serviceWorkerSource } from './src/lib/precache';
+import { precacheList, serviceWorkerSource } from './src/lib/precache.ts';
 
 /** After the build, list every output file and write dist/sw.js so the app works offline. */
 function serviceWorker(): Plugin {
   let config: ResolvedConfig;
-  const walk = (dir: string): string[] =>
-    readdirSync(dir).flatMap((name) => {
-      const p = join(dir, name);
-      return statSync(p).isDirectory() ? walk(p) : [p];
-    });
   return {
     name: 'medley-service-worker',
     apply: 'build',
     configResolved(c) { config = c; },
     closeBundle() {
       const outDir = resolve(config.root, config.build.outDir);
-      const files = walk(outDir).map((p) => relative(outDir, p).split(sep).join('/'));
+      const files = readdirSync(outDir, { recursive: true, withFileTypes: true })
+        .filter((e) => e.isFile())
+        .map((e) => relative(outDir, join(e.parentPath, e.name)).split(sep).join('/'));
       const urls = precacheList(files);
       const hash = createHash('sha256');
       for (const f of files.sort()) if (f !== 'sw.js') hash.update(f).update(readFileSync(join(outDir, f)));

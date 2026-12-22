@@ -22,7 +22,7 @@
   const missingFiles = $derived([...new Set(plan.clips.filter((c) => c.songId && !app.files[c.songId]).map((c) => c.title))]);
   const blocked = $derived(plan.issues.length > 0 || missingFiles.length > 0 || plan.total === 0);
   /** Changes whenever anything that affects the sound changes. */
-  const signature = $derived(JSON.stringify([plan.clips, output, mix.endFade]));
+  const signature = $derived(JSON.stringify([plan.clips, output]));
 
   async function render() {
     busy = true; error = ''; fraction = 0;
@@ -53,8 +53,8 @@
   // A new mix shown in the panel starts with a clean status line.
   $effect(() => { mix.id; stage = ''; error = ''; });
   // Keep the practice speed on the player, including after a new file is loaded into it.
-  $effect(() => { if (player) applySpeed(player, app.speed); });
-  const keepSpeed = () => player && applySpeed(player, app.speed);
+  const keepSpeed = () => { if (player) applySpeed(player, app.speed); };
+  $effect(keepSpeed);
   const verdict = $derived.by(() => {
     if (!shown || !mix.target) return null;
     const off = shown.seconds - mix.target;

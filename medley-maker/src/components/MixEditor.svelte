@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { app, current, currentMix, getFile, toast } from '../lib/store.svelte';
+  import { app, current, currentMix, getFile, removeMix, toast } from '../lib/store.svelte';
   import { planMix } from '../lib/plan';
   import { renderPlan } from '../lib/engine';
   import { encodeWav } from '../lib/encode';
@@ -53,10 +53,10 @@
     copy.clips = copy.clips.map((c) => ({ ...c, id: uid('c-') }));
     project.mixes.splice(project.mixes.indexOf(mix) + 1, 0, copy); app.mixId = copy.id;
   }
-  function removeMix() {
+  function deleteMix() {
     closeMenu(); if (!mix) return;
     if (!confirm(`Delete "${mix.title}"?`)) return;
-    project.mixes = project.mixes.filter((m) => m.id !== mix.id);
+    removeMix(mix.id);
     if (!project.mixes.length) newMix();
     app.mixId = project.mixes[0].id;
   }
@@ -161,7 +161,7 @@
             <button onclick={duplicate}>Duplicate mix (try a variation)</button>
             <button onclick={importCsv}>Import CSV as new mix</button>
             <button onclick={exportCsv}>Export as CSV</button>
-            <button class="danger" onclick={removeMix}>Delete mix</button>
+            <button class="danger" onclick={deleteMix}>Delete mix</button>
           </div>
         </details>
       </div>
