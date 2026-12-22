@@ -125,4 +125,8 @@ abruptly: the DJ should keep the track playing as guests join. 3 s kept where th
 Medley 2). Tradeoff: the last 8 s of the file get quieter. If the DJ plays on from the original track, the cue
 sheet's "End: fade out 8 s" row shows where to take over.
 
+**One render at a time, tracked in `render.svelte.ts`, not in the panel.** Progress stays with its own mix, the job
+carries on when you change mix, tab or project, and other mixes show "Busy making …". Why: two renders at once
+could run a phone out of memory. Tradeoff: no queue; you start the next one yourself.
+
 **Existing devices keep their old project**; "Add sangeet sample" in the project menu adds the new one.

@@ -1,9 +1,8 @@
 <script lang="ts">
-  import { app, current, getFile, setRender } from '../lib/store.svelte';
-  import { renderPlan } from '../lib/engine';
-  import { encodeMp3, encodeWav } from '../lib/encode';
+  import { app, current } from '../lib/store.svelte';
+  import { job, makeMix, renderSignature } from '../lib/render.svelte';
   import { formatTime } from '../lib/time';
-  import { canShareFile, download, safeFileName, shareFile } from '../lib/share';
+  import { canShareFile, download, shareFile } from '../lib/share';
   import { applySpeed } from '../lib/speed';
   import { LENGTH_TOLERANCE, type Mix } from '../lib/types';
   import type { MixPlan } from '../lib/plan';
@@ -13,45 +12,20 @@
   const project = $derived(current());
   const output = $derived(project.output);
 
-  let busy = $state(false);
-  let stage = $state('');
-  let fraction = $state(0);
-  let error = $state('');
   let player = $state<HTMLAudioElement>();
 
   const missingFiles = $derived([...new Set(plan.clips.filter((c) => c.songId && !app.files[c.songId]).map((c) => c.title))]);
   const blocked = $derived(plan.issues.length > 0 || missingFiles.length > 0 || plan.total === 0);
-  /** Changes whenever anything that affects the sound changes. */
-  const signature = $derived(JSON.stringify([plan.clips, output]));
+  /** Progress belongs to the mix being made; other mixes only wait for it. */
+  const mine = $derived(job.mixId === mix.id);
 
-  async function render() {
-    busy = true; error = ''; fraction = 0;
-    const started = performance.now();
-    const sig = signature, mixId = mix.id, title = mix.title, format = output.format;
-    try {
-      const r = await renderPlan(plan, output, getFile, (s, f) => { stage = s; fraction = f * 0.6; });
-      let blob: Blob;
-      if (format === 'mp3') {
-        stage = 'Making the MP3';
-        blob = await encodeMp3(r.channels, r.sampleRate, output.kbps, (f) => (fraction = 0.6 + f * 0.4));
-      } else { stage = 'Making the WAV'; blob = encodeWav(r.channels, r.sampleRate); }
-      setRender(mixId, { blob, url: URL.createObjectURL(blob), name: safeFileName(title, format),
-        seconds: r.channels[0].length / r.sampleRate, warnings: r.warnings, signature: sig });
-      stage = `Done in ${Math.round((performance.now() - started) / 1000)} s`;
-      fraction = 1;
-    } catch (e) {
-      error = (e as Error).message;
-    } finally { busy = false; }
-  }
   async function share() {
     if (!shown) return;
     if (!(await shareFile(shown.blob, shown.name, mix.title))) download(shown.blob, shown.name);
   }
 
   const shown = $derived(app.renders[mix.id] ?? null);
-  const stale = $derived(!!shown && shown.signature !== signature);
-  // A new mix shown in the panel starts with a clean status line.
-  $effect(() => { mix.id; stage = ''; error = ''; });
+  const stale = $derived(!!shown && shown.signature !== renderSignature(plan, output));
   // Keep the practice speed on the player, including after a new file is loaded into it.
   const keepSpeed = () => { if (player) applySpeed(player, app.speed); };
   $effect(keepSpeed);
@@ -91,17 +65,17 @@
     <p class="small warn" style="margin:0">Fix the ⚠ notes above first.</p>
   {/if}
 
-  <button class="btn primary block" onclick={render} disabled={busy || blocked}>
-    {busy ? 'Working…' : `${shown ? 'Remake' : 'Make'} ${formatTime(plan.total)} ${output.format.toUpperCase()}`}
+  <button class="btn primary block" onclick={() => makeMix(mix, plan)} disabled={job.running || blocked}>
+    {job.running ? (mine ? 'Working…' : `Busy making ${job.title.split(':')[0]}…`) : `${shown ? 'Remake' : 'Make'} ${formatTime(plan.total)} ${output.format.toUpperCase()}`}
   </button>
 
-  {#if busy || stage}
+  {#if mine && (job.running || job.stage)}
     <div>
-      <progress max="1" value={fraction}></progress>
-      <div class="tiny muted">{stage}</div>
+      <progress max="1" value={job.fraction}></progress>
+      <div class="tiny muted">{job.stage}</div>
     </div>
   {/if}
-  {#if error}<p class="small danger" style="margin:0">{error}</p>{/if}
+  {#if mine && job.error}<p class="small danger" style="margin:0">{job.error}</p>{/if}
 
   {#if shown}
     {#if stale}<p class="small warn" style="margin:0">Made before your last changes. Remake to hear them.</p>{/if}

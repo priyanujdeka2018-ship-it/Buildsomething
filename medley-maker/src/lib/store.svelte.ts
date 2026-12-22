@@ -151,8 +151,8 @@ export async function attachFile(songId: string, file: File): Promise<void> {
   catch { toast("Couldn't save that file (storage full?)."); }
 }
 
-export async function getFile(songId: string): Promise<Blob | null> {
-  const stored = await db.getFile(current().id, songId);
+export async function getFile(songId: string, projectId = current().id): Promise<Blob | null> {
+  const stored = await db.getFile(projectId, songId);
   return stored ? new Blob([stored.data], { type: stored.type || 'audio/mpeg' }) : null;
 }
 
