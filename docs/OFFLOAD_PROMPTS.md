@@ -71,28 +71,97 @@ For each metric or claim, note whether it's from a document, something you state
 or something you calculated.
 
 WHEN DONE, format all collected information as a single markdown document using
-EXACTLY these headers (this is critical — the output will be imported into an app):
+EXACTLY this structure (this is critical — the output will be imported into an app).
+Use the exact key names and table columns below, with no bold and no bullets before a
+key. Replace the bracketed text. Do not skip any section — write "Not provided" if the
+person didn't share something.
 
 <!-- COS_IMPORT zone:1 type:career-profile date:{today} -->
 
 ## IDENTITY
-## REPORTING_CHAIN
-## ORG_STRUCTURE
-## CAREER_GOAL
-## TITLE_PROGRESSION
-## ACHIEVEMENT_STATEMENT
-## PERFORMANCE_METRICS
-## PORTFOLIO_SCALE
-## OPERATIONAL_METRICS
-## INTELLIGENCE_PLATFORM
-## TECHNOLOGY_STACK
-## GOVERNANCE_ARTIFACTS
-## EDUCATION
-## PSYCHOMETRICS
-## RESUME_RULES
+name: [full name]
+currentTitle: [job title]
+employer: [company]
+employerDescription: [one line]
+tenureStart: [YYYY-MM]
+location: [city, country]
+targetLocation: [city, country]
+email: [email]
+phone: [phone]
+linkedin: [URL]
 
-Use "key: value" format for single fields. Use markdown tables for tabular data.
-Do not skip any section — write "Not provided" if the person didn't share something.
+## REPORTING_CHAIN
+reportsTo: [title, name]
+chain:
+- [title, name — CEO first, one per line, ending with the person]
+
+## ORG_STRUCTURE
+totalHeadcount: [number]
+breakdown:
+- [location]: [number]
+directReports:
+- [name, title (N reports, location)]
+peers:
+- [name, title]
+
+## CAREER_GOAL
+transitionSummary: [one line]
+targetFunctions: [comma-separated]
+targetIndustries: [comma-separated]
+coreReframe: [elevator pitch, one line]
+aiDifferentiator: [one line]
+
+## TITLE_PROGRESSION
+| Period | Title | Key Event |
+|---|---|---|
+
+## ACHIEVEMENT_STATEMENT
+[one paragraph]
+
+## PERFORMANCE_METRICS
+### Annual
+| Year | [metric] | [metric] |
+|---|---|---|
+### Headline Metrics
+- [metric]
+
+## PORTFOLIO_SCALE
+- [dimension]: [value]
+
+## OPERATIONAL_METRICS
+| Metric | Before | After | Improvement |
+|---|---|---|---|
+
+## INTELLIGENCE_PLATFORM
+totalArtifacts: [number]
+builtPersonally:
+- [item]
+builtByTeam:
+- [item]
+
+## TECHNOLOGY_STACK
+| Platform | Usage | Include in Resume |
+|---|---|---|
+
+## GOVERNANCE_ARTIFACTS
+- [document ID]: [name (approver, date)]
+
+## EDUCATION
+| Qualification | Institution | Years | Note |
+|---|---|---|---|
+
+## PSYCHOMETRICS
+cliftonStrengths: [comma-separated]
+disc: [e.g. High C, High D, Low I, Low S]
+strengths: [comma-separated]
+developmentAreas: [comma-separated]
+
+## RESUME_RULES
+neverInclude: [comma-separated]
+vocabularyOverrides:
+- "[internal term]" → "[market term]"
+framingRules:
+- [rule]
 ```
 
 ---

@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 import ClaudeApiSettingsPanel from "./ClaudeApiSettingsPanel.jsx";
+import { getClaudeApiKey, getClaudeModel } from "./claudeConfig";
 
 // ============================================================
 // SECTION 1: CONSTANTS & THEME
@@ -94,28 +95,97 @@ For each metric or claim, note whether it's from a document, something you state
 or something you calculated.
 
 WHEN DONE, format all collected information as a single markdown document using
-EXACTLY these headers (this is critical — the output will be imported into an app):
+EXACTLY this structure (this is critical — the output will be imported into an app).
+Use the exact key names and table columns below, with no bold and no bullets before a
+key. Replace the bracketed text. Do not skip any section — write "Not provided" if the
+person didn't share something.
 
 <!-- COS_IMPORT zone:1 type:career-profile date:{today} -->
 
 ## IDENTITY
-## REPORTING_CHAIN
-## ORG_STRUCTURE
-## CAREER_GOAL
-## TITLE_PROGRESSION
-## ACHIEVEMENT_STATEMENT
-## PERFORMANCE_METRICS
-## PORTFOLIO_SCALE
-## OPERATIONAL_METRICS
-## INTELLIGENCE_PLATFORM
-## TECHNOLOGY_STACK
-## GOVERNANCE_ARTIFACTS
-## EDUCATION
-## PSYCHOMETRICS
-## RESUME_RULES
+name: [full name]
+currentTitle: [job title]
+employer: [company]
+employerDescription: [one line]
+tenureStart: [YYYY-MM]
+location: [city, country]
+targetLocation: [city, country]
+email: [email]
+phone: [phone]
+linkedin: [URL]
 
-Use "key: value" format for single fields. Use markdown tables for tabular data.
-Do not skip any section — write "Not provided" if the person didn't share something.`,
+## REPORTING_CHAIN
+reportsTo: [title, name]
+chain:
+- [title, name — CEO first, one per line, ending with the person]
+
+## ORG_STRUCTURE
+totalHeadcount: [number]
+breakdown:
+- [location]: [number]
+directReports:
+- [name, title (N reports, location)]
+peers:
+- [name, title]
+
+## CAREER_GOAL
+transitionSummary: [one line]
+targetFunctions: [comma-separated]
+targetIndustries: [comma-separated]
+coreReframe: [elevator pitch, one line]
+aiDifferentiator: [one line]
+
+## TITLE_PROGRESSION
+| Period | Title | Key Event |
+|---|---|---|
+
+## ACHIEVEMENT_STATEMENT
+[one paragraph]
+
+## PERFORMANCE_METRICS
+### Annual
+| Year | [metric] | [metric] |
+|---|---|---|
+### Headline Metrics
+- [metric]
+
+## PORTFOLIO_SCALE
+- [dimension]: [value]
+
+## OPERATIONAL_METRICS
+| Metric | Before | After | Improvement |
+|---|---|---|---|
+
+## INTELLIGENCE_PLATFORM
+totalArtifacts: [number]
+builtPersonally:
+- [item]
+builtByTeam:
+- [item]
+
+## TECHNOLOGY_STACK
+| Platform | Usage | Include in Resume |
+|---|---|---|
+
+## GOVERNANCE_ARTIFACTS
+- [document ID]: [name (approver, date)]
+
+## EDUCATION
+| Qualification | Institution | Years | Note |
+|---|---|---|---|
+
+## PSYCHOMETRICS
+cliftonStrengths: [comma-separated]
+disc: [e.g. High C, High D, Low I, Low S]
+strengths: [comma-separated]
+developmentAreas: [comma-separated]
+
+## RESUME_RULES
+neverInclude: [comma-separated]
+vocabularyOverrides:
+- "[internal term]" → "[market term]"
+framingRules:
+- [rule]`,
   },
   "OP-02": {
     title: "STAR Story Builder",
@@ -304,11 +374,23 @@ async function loadAllData() {
   return data;
 }
 
+// Keys whose latest write failed. CareerOS subscribes so a failed save always shows a banner.
+const failedSaves = new Set();
+let onSaveStatus = null;
+
 async function saveData(name, value) {
   const key = STORAGE_KEYS[name];
   if (!key) return false;
   const updated = { ...value, lastUpdated: new Date().toISOString() };
-  return storageSet(key, updated);
+  const ok = await storageSet(key, updated);
+  const hadFailures = failedSaves.size > 0;
+  if (ok) failedSaves.delete(name); else failedSaves.add(name);
+  if (!ok || (hadFailures && failedSaves.size === 0)) onSaveStatus?.(ok);
+  return ok;
+}
+
+async function saveDataOrThrow(name, value) {
+  if (!(await saveData(name, value))) throw new Error("couldn't write to storage");
 }
 
 async function exportAllData() {
@@ -332,16 +414,34 @@ function parseMdMetadata(text) {
   return { zone: parseInt(match[1]), type: match[2], date: match[3] };
 }
 
+const MD_SECTIONS = [
+  "IDENTITY", "REPORTING_CHAIN", "ORG_STRUCTURE", "CAREER_GOAL", "TITLE_PROGRESSION", "ACHIEVEMENT_STATEMENT",
+  "PERFORMANCE_METRICS", "PORTFOLIO_SCALE", "OPERATIONAL_METRICS", "INTELLIGENCE_PLATFORM", "TECHNOLOGY_STACK",
+  "GOVERNANCE_ARTIFACTS", "EDUCATION", "PSYCHOMETRICS", "RESUME_RULES", "STAR_STORIES", "MOCK_RESULTS",
+  "IMPROVEMENT_ACTIONS", "PRACTICE_RESULTS", "SCORE", "RED_TEAM_RESULTS", "GAPS_FOUND", "SUGGESTED_STRENGTHENING", "RED_FLAGS",
+];
+
+// Accepts "## IDENTITY" plus near-misses such as "## Identity" or "## **Reporting Chain**".
+function matchMdSection(line) {
+  const exact = line.match(/^## ([A-Z_]+(?:\s*[A-Z_]*)*)\s*$/);
+  if (exact && !exact[1].includes(" ")) return exact[1].trim();
+  const loose = line.match(/^##\s+(.+?)\s*$/);
+  if (!loose) return null;
+  const name = loose[1].replace(/\*\*/g, "").replace(/:$/, "").trim().toUpperCase().replace(/[\s_-]+/g, "_");
+  if (MD_SECTIONS.includes(name)) return name;
+  return exact ? exact[1].trim() : null;
+}
+
 function parseMdSections(text) {
   const sections = {};
   let currentSection = null;
   let currentContent = [];
 
   for (const line of text.split("\n")) {
-    const headerMatch = line.match(/^## ([A-Z_]+(?:\s*[A-Z_]*)*)\s*$/);
-    if (headerMatch) {
+    const header = matchMdSection(line);
+    if (header) {
       if (currentSection) sections[currentSection] = currentContent.join("\n").trim();
-      currentSection = headerMatch[1].trim();
+      currentSection = header;
       currentContent = [];
     } else if (currentSection) {
       currentContent.push(line);
@@ -351,11 +451,44 @@ function parseMdSections(text) {
   return sections;
 }
 
-function parseMdKeyValues(text) {
+const normalizeMdKey = k => k.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+// Keys the parsers read, looked up without case, spaces or punctuation ("Current Title" → currentTitle).
+const MD_KEYS = Object.fromEntries([
+  "name", "currentTitle", "employer", "employerDescription", "tenureStart", "location", "targetLocation", "email", "phone", "linkedin",
+  "reportsTo", "chain", "totalHeadcount", "breakdown", "directReports", "peers",
+  "transitionSummary", "targetFunctions", "targetIndustries", "coreReframe", "aiDifferentiator",
+  "cliftonStrengths", "disc", "strengths", "developmentAreas", "neverInclude", "vocabularyOverrides", "framingRules",
+  "category", "starRating", "status", "situation", "task", "action", "result", "metrics", "source", "applicableRoles", "interviewNotes", "deploymentTips",
+  "role", "date", "questionsAsked", "storyUsed", "structure", "specificity", "vocabulary", "assertiveness", "feedback",
+  "track", "skill", "week", "type", "total", "correct", "percentage", "weakAreas", "strongAreas",
+].map(k => [normalizeMdKey(k), k]));
+
+// Labels an AI tool is likely to use in a career profile instead of the exact key.
+const PROFILE_KEY_ALIASES = {
+  fullname: "name", title: "currentTitle", jobtitle: "currentTitle", currentjobtitle: "currentTitle", currentrole: "currentTitle",
+  company: "employer", employername: "employer", currentemployer: "employer", companydescription: "employerDescription",
+  startdate: "tenureStart", emailaddress: "email", phonenumber: "phone", linkedinurl: "linkedin", linkedinprofile: "linkedin",
+  currentlocation: "location", reportingchain: "chain", headcount: "totalHeadcount", totalreports: "totalHeadcount",
+  headcountbreakdown: "breakdown", targetroles: "targetFunctions", elevatorpitch: "coreReframe", discprofile: "disc",
+};
+
+// Splits "key: value", allowing a leading bullet and bold: "- **Full Name:** Jane".
+function splitMdKey(line) {
+  const m = line.match(/^\s*(?:[-*•]\s+)?(?:\*\*([A-Za-z][^:*]*?)\s*(?::\s*\*\*|\*\*\s*:)|([A-Za-z][\w \t]*?):)\s*(.*)$/);
+  return m ? { key: m[1] || m[2], value: m[3].trim() } : null;
+}
+
+function canonicalMdKey(raw, aliases = {}) {
+  const n = normalizeMdKey(raw);
+  return aliases[n] || MD_KEYS[n] || raw.trim();
+}
+
+function parseMdKeyValues(text, aliases) {
   const result = {};
   for (const line of text.split("\n")) {
-    const match = line.match(/^(\w[\w\s]*?):\s*(.+)$/);
-    if (match) result[match[1].trim()] = match[2].trim();
+    const kv = splitMdKey(line);
+    if (kv && kv.value && !/^not provided\.?$/i.test(kv.value)) result[canonicalMdKey(kv.key, aliases)] = kv.value;
   }
   return result;
 }
@@ -401,7 +534,7 @@ function parseMdTable(text) {
     if (cells.every(c => /^[-:\s]*$/.test(c))) continue; // separator row
     const row = {};
     headers.forEach((h, idx) => { row[h] = cells[idx] || ""; });
-    rows.push(row);
+    if (cells.some(Boolean)) rows.push(row);
   }
   return rows;
 }
@@ -417,7 +550,10 @@ function linesAfterKey(text, key) {
   let cap = false;
   for (const raw of lines) {
     const t = raw.trim();
-    if (!cap) { if (new RegExp(`^${key}\\s*:\\s*$`).test(t)) cap = true; continue; }
+    const kv = splitMdKey(t);
+    const bareKey = kv && !kv.value ? canonicalMdKey(kv.key, PROFILE_KEY_ALIASES) : null;
+    if (!cap) { if (bareKey === key) cap = true; continue; }
+    if (bareKey && MD_KEYS[normalizeMdKey(bareKey)]) break;
     if (/^- /.test(t)) out.push(t.slice(2).trim());
     else if (t === "") continue;
     else break;
@@ -482,7 +618,7 @@ function parseCareerProfile(sections) {
   const vocabPatch = {};
 
   if (sections.IDENTITY) {
-    const kv = parseMdKeyValues(sections.IDENTITY);
+    const kv = parseMdKeyValues(sections.IDENTITY, PROFILE_KEY_ALIASES);
     const id = {};
     for (const k of ["name", "currentTitle", "employer", "employerDescription", "tenureStart", "location", "targetLocation", "email", "phone", "linkedin"]) {
       if (kv[k]) id[k] = kv[k];
@@ -491,7 +627,7 @@ function parseCareerProfile(sections) {
   }
 
   if (sections.REPORTING_CHAIN) {
-    const kv = parseMdKeyValues(sections.REPORTING_CHAIN);
+    const kv = parseMdKeyValues(sections.REPORTING_CHAIN, PROFILE_KEY_ALIASES);
     profilePatch.identity = profilePatch.identity || {};
     if (kv.reportsTo) {
       const parts = splitComma(kv.reportsTo);
@@ -512,7 +648,7 @@ function parseCareerProfile(sections) {
   }
 
   if (sections.ORG_STRUCTURE) {
-    const kv = parseMdKeyValues(sections.ORG_STRUCTURE);
+    const kv = parseMdKeyValues(sections.ORG_STRUCTURE, PROFILE_KEY_ALIASES);
     const org = {};
     if (kv.totalHeadcount) org.totalHeadcount = parseInt(kv.totalHeadcount) || 0;
     const breakdown = linesAfterKey(sections.ORG_STRUCTURE, "breakdown").map(b => {
@@ -531,7 +667,7 @@ function parseCareerProfile(sections) {
   }
 
   if (sections.CAREER_GOAL) {
-    const kv = parseMdKeyValues(sections.CAREER_GOAL);
+    const kv = parseMdKeyValues(sections.CAREER_GOAL, PROFILE_KEY_ALIASES);
     const g = {};
     if (kv.transitionSummary) g.transitionSummary = kv.transitionSummary;
     if (kv.targetFunctions) g.targetFunctions = splitComma(kv.targetFunctions);
@@ -596,7 +732,7 @@ function parseCareerProfile(sections) {
   }
 
   if (sections.PSYCHOMETRICS) {
-    const kv = parseMdKeyValues(sections.PSYCHOMETRICS);
+    const kv = parseMdKeyValues(sections.PSYCHOMETRICS, PROFILE_KEY_ALIASES);
     const ps = {};
     if (kv.cliftonStrengths) ps.cliftonStrengths = splitComma(kv.cliftonStrengths);
     if (kv.disc) ps.disc = parseDisc(kv.disc);
@@ -606,7 +742,7 @@ function parseCareerProfile(sections) {
   }
 
   if (sections.RESUME_RULES) {
-    const kv = parseMdKeyValues(sections.RESUME_RULES);
+    const kv = parseMdKeyValues(sections.RESUME_RULES, PROFILE_KEY_ALIASES);
     const rr = {};
     if (kv.neverInclude) rr.neverInclude = splitComma(kv.neverInclude);
     const vo = linesAfterKey(sections.RESUME_RULES, "vocabularyOverrides").map(parseReframe).filter(Boolean);
@@ -620,16 +756,33 @@ function parseCareerProfile(sections) {
   return { profilePatch, vocabPatch };
 }
 
+// Sections that hold content but produced nothing, so an import can say what it could not read.
+function unreadProfileSections(sections, patch) {
+  const read = {
+    IDENTITY: ["name", "currentTitle", "employer"].some(k => patch.identity?.[k]),
+    REPORTING_CHAIN: patch.identity?.reportsTo || patch.identity?.reportsToChain,
+    ORG_STRUCTURE: patch.orgStructure, CAREER_GOAL: patch.careerGoal, TITLE_PROGRESSION: patch.titleProgression,
+    ACHIEVEMENT_STATEMENT: patch.achievementStatement, PERFORMANCE_METRICS: patch.performanceMetrics,
+    PORTFOLIO_SCALE: patch.portfolioScale, OPERATIONAL_METRICS: patch.operationalMetrics, TECHNOLOGY_STACK: patch.technologyStack,
+    GOVERNANCE_ARTIFACTS: patch.governanceArtifacts, EDUCATION: patch.education, PSYCHOMETRICS: patch.psychometrics, RESUME_RULES: patch.resumeRules,
+  };
+  return Object.keys(read).filter(k => {
+    const text = (sections[k] || "").trim();
+    return text && !/^[-*\s]*not provided\.?$/i.test(text) && !read[k];
+  });
+}
+
 const STORY_FIELD_KEYS = ["category", "starRating", "status", "situation", "task", "action", "result", "metrics", "source", "applicableRoles", "interviewNotes", "deploymentTips"];
 
 function parseStoryFields(raw) {
   const fields = {};
   let cur = null;
   for (const line of raw.split("\n")) {
-    const m = line.match(/^([a-zA-Z]+):\s?(.*)$/);
-    if (m && STORY_FIELD_KEYS.includes(m[1])) {
-      cur = m[1];
-      fields[cur] = m[2];
+    const kv = splitMdKey(line);
+    const key = kv && canonicalMdKey(kv.key);
+    if (key && STORY_FIELD_KEYS.includes(key)) {
+      cur = key;
+      fields[cur] = kv.value;
     } else if (cur) {
       fields[cur] += (fields[cur] ? "\n" : "") + line;
     }
@@ -707,8 +860,10 @@ function mergeReframes(base, incoming) {
 // ============================================================
 
 async function callClaudeAPI({ systemPrompt, userMessage, maxTokens = 2000, mcpServers = [] }) {
+  const apiKey = getClaudeApiKey();
+  if (!apiKey) throw new Error("no Claude API key saved. Add one in Settings");
   const body = {
-    model: "claude-sonnet-4-6",
+    model: getClaudeModel(),
     max_tokens: maxTokens,
     system: systemPrompt,
     messages: [{ role: "user", content: userMessage }],
@@ -717,7 +872,12 @@ async function callClaudeAPI({ systemPrompt, userMessage, maxTokens = 2000, mcpS
 
   const response = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "x-api-key": apiKey,
+      "anthropic-version": "2023-06-01",
+      "anthropic-dangerous-direct-browser-access": "true",
+    },
     body: JSON.stringify(body),
   });
 
@@ -1520,6 +1680,15 @@ function checkCapacity(roles, col, settings, movingId) {
   return { ok: true, warn: true, message: `Tracking (P3B) over cap by ${overflow}. Resolve by next weekly refresh.` };
 }
 
+// Segment to store after an automatic rescore. Active (P2) is only entered or left by hand,
+// and a move into a full column is refused.
+function rescoredSegment(role, proposed, roles, settings) {
+  if (role.segment === "P2" || !["P3A", "P3B", "P3C"].includes(proposed)) return role.segment;
+  if (proposed === role.segment) return role.segment;
+  const col = PIPELINE_COLUMNS.find(c => c.segment === proposed);
+  return checkCapacity(roles, col, settings, role.id).ok ? proposed : role.segment;
+}
+
 function ctcRange(role, settings) {
   const sym = settings.currencySymbol || "₹";
   const unit = settings.currencyUnit || "L";
@@ -2002,15 +2171,17 @@ function ZoneOnboard({ data, dispatch, importNonce }) {
   const setVocab = patch => setDraft(d => ({ ...d, vocab: { ...d.vocab, ...patch } }));
 
   const persist = useCallback(async (partial) => {
+    let ok = true;
     for (const key of Object.keys(partial)) {
       const value = { ...partial[key], lastUpdated: new Date().toISOString() };
-      await saveData(key, partial[key]);
+      if (!(await saveData(key, partial[key]))) ok = false;
       dispatch({ type: "DATA_UPDATED", key, value });
     }
+    return ok;
   }, [dispatch]);
 
   const commitDraft = useCallback(async () => {
-    await persist({ profile: draft.profile, stars: draft.stars, vocab: draft.vocab });
+    return persist({ profile: draft.profile, stars: draft.stars, vocab: draft.vocab });
   }, [persist, draft]);
 
   const goNext = async () => { setSaving(true); await commitDraft(); setSaving(false); setStep(s => Math.min(s + 1, ONBOARD_STEPS.length - 1)); };
@@ -2018,10 +2189,10 @@ function ZoneOnboard({ data, dispatch, importNonce }) {
 
   const finish = async () => {
     setSaving(true);
-    await commitDraft();
-    await persist({ settings: { ...data.settings, onboardingComplete: true } });
+    const saved = await commitDraft();
+    const ok = saved && await persist({ settings: { ...data.settings, onboardingComplete: true } });
     setSaving(false);
-    dispatch({ type: "SHOW_TOAST", message: "Onboarding saved ✓", toastType: "success" });
+    if (ok) dispatch({ type: "SHOW_TOAST", message: "Onboarding saved ✓", toastType: "success" });
   };
 
   const completion = getProfileCompletion(profile);
@@ -2602,24 +2773,25 @@ function ZonePipeline({ data, dispatch }) {
 
   const saveRoles = useCallback(async (nextRoles) => {
     const next = { ...data.pipeline, roles: nextRoles };
-    await saveData("pipeline", next);
+    const ok = await saveData("pipeline", next);
     dispatch({ type: "DATA_UPDATED", key: "pipeline", value: { ...next, lastUpdated: new Date().toISOString() } });
+    return ok;
   }, [data.pipeline, dispatch]);
 
-  const addRole = (role) => {
+  const addRole = async (role) => {
     if (roles.some(r => r.id === role.id)) role.id = role.id + "-" + Date.now().toString(36);
-    saveRoles([...roles, role]);
-    dispatch({ type: "SHOW_TOAST", message: `Added ${role.role || "role"} → ${role.segment}`, toastType: "success" });
+    const ok = await saveRoles([...roles, role]);
+    if (ok) dispatch({ type: "SHOW_TOAST", message: `Added ${role.role || "role"} → ${role.segment}`, toastType: "success" });
   };
 
   const updateRole = (id, patch) => {
     saveRoles(roles.map(r => r.id === id ? { ...r, ...patch, lastActivity: new Date().toISOString() } : r));
   };
 
-  const deleteRole = (id) => {
-    saveRoles(roles.filter(r => r.id !== id));
+  const deleteRole = async (id) => {
     setOpenId(null);
-    dispatch({ type: "SHOW_TOAST", message: "Role removed", toastType: "info" });
+    const ok = await saveRoles(roles.filter(r => r.id !== id));
+    if (ok) dispatch({ type: "SHOW_TOAST", message: "Role removed", toastType: "info" });
   };
 
   const moveRole = (role, targetColId) => {
@@ -2809,7 +2981,7 @@ function ZoneAnalyzer({ data, dispatch }) {
       const res = await callClaudeAPI({ systemPrompt: buildAP01System(data), userMessage: `Score this JD:\n\n${jdText}`, maxTokens: 2500 });
       setScore(parseJsonResponse(res.text));
     } catch (err) {
-      setError("Scoring failed: " + (err?.message || err) + ". Inside Claude.ai the API is available automatically.");
+      setError("Scoring failed: " + (err?.message || err));
     }
     setScoring(false);
   };
@@ -2836,7 +3008,8 @@ function ZoneAnalyzer({ data, dispatch }) {
     const role = makeRoleFromScore(score, jdText, data.settings, !!playbook);
     if (roles.some(r => r.id === role.id)) role.id = role.id + "-" + Date.now().toString(36);
     const next = { ...data.pipeline, roles: [...roles, role] };
-    await saveData("pipeline", next);
+    const ok = await saveData("pipeline", next);
+    if (!ok) return;
     dispatch({ type: "DATA_UPDATED", key: "pipeline", value: { ...next, lastUpdated: new Date().toISOString() } });
     setSaved(true);
     dispatch({ type: "SHOW_TOAST", message: `Saved to pipeline → ${role.segment}`, toastType: "success" });
@@ -3471,17 +3644,19 @@ function ZoneSkills({ data, dispatch }) {
 
   const saveSkills = useCallback(async (nextTracks) => {
     const next = { ...data.skills, tracks: nextTracks };
-    await saveData("skills", next);
+    const ok = await saveData("skills", next);
     dispatch({ type: "DATA_UPDATED", key: "skills", value: { ...next, lastUpdated: new Date().toISOString() } });
+    return ok;
   }, [data.skills, dispatch]);
 
   const savePipeline = useCallback(async (nextRoles) => {
     const next = { ...data.pipeline, roles: nextRoles };
-    await saveData("pipeline", next);
+    const ok = await saveData("pipeline", next);
     dispatch({ type: "DATA_UPDATED", key: "pipeline", value: { ...next, lastUpdated: new Date().toISOString() } });
+    return ok;
   }, [data.pipeline, dispatch]);
 
-  const addTrack = (input) => {
+  const addTrack = async (input) => {
     const now = new Date().toISOString();
     const track = {
       trackId: nextTrackId(tracks), name: input.name, type: input.type, status: "NOT_STARTED",
@@ -3491,9 +3666,9 @@ function ZoneSkills({ data, dispatch }) {
       practiceResults: [], dependencies: [], lastActivity: now,
       stallThresholdDays: data.settings.stalenessWeeks?.skillStallDays || 3, notes: input.notes || "", examPrep: null,
     };
-    saveSkills([...tracks, track]);
+    const ok = await saveSkills([...tracks, track]);
     setOpenId(track.trackId);
-    dispatch({ type: "SHOW_TOAST", message: `Track created: ${track.name}`, toastType: "success" });
+    if (ok) dispatch({ type: "SHOW_TOAST", message: `Track created: ${track.name}`, toastType: "success" });
   };
 
   const generateCurriculum = async (track) => {
@@ -3509,12 +3684,12 @@ function ZoneSkills({ data, dispatch }) {
         tasks: (w.tasks || []).map((t, i) => ({ id: t.id || `W${w.weekNumber}-T${i + 1}`, description: t.description || "", completed: false, completedDate: null, timeEstimateMinutes: t.timeEstimateMinutes || 0 })),
         resources: w.resources || [], milestone: w.milestone || "", milestoneTest: w.milestoneTest || "",
       }));
-      saveSkills(tracks.map(t => t.trackId === track.trackId ? {
+      const ok = await saveSkills(tracks.map(t => t.trackId === track.trackId ? {
         ...t, name: out.trackName || t.name, status: "ACTIVE", lastActivity: now,
         curriculum: { generatedBy: "claude-api", generatedDate: now, totalWeeks: out.totalWeeks || weeks.length, hoursPerWeek: out.hoursPerWeek || t.curriculum?.hoursPerWeek, weeks },
         dependencies: out.dependencies?.filter(Boolean) || [], examPrep: out.examPrep || null, notes: out.notes || t.notes,
       } : t));
-      dispatch({ type: "SHOW_TOAST", message: "Curriculum generated", toastType: "success" });
+      if (ok) dispatch({ type: "SHOW_TOAST", message: "Curriculum generated", toastType: "success" });
     } catch (err) {
       dispatch({ type: "SHOW_TOAST", message: "Curriculum failed: " + (err?.message || err), toastType: "error" });
     }
@@ -3535,13 +3710,14 @@ function ZoneSkills({ data, dispatch }) {
     const weeks = track.curriculum.weeks.map(w => w.weekNumber === week.weekNumber ? { ...w, tasks: (w.tasks || []).map(t => ({ ...t, completed: true, completedDate: t.completedDate || now })) } : w);
     const allDone = weeks.every(w => (w.tasks || []).every(t => t.completed));
     let nextTracks = tracks.map(t => t.trackId === track.trackId ? { ...t, curriculum: { ...t.curriculum, weeks }, status: allDone ? "COMPLETE" : t.status, lastActivity: now } : t);
-    await saveSkills(nextTracks);
+    if (!(await saveSkills(nextTracks))) return;
 
     // Auto-rescore linked roles (AP-05).
     const linked = (track.linkedRoleIds || []).map(id => roles.find(r => r.id === id)).filter(Boolean);
     if (linked.length === 0) { dispatch({ type: "SHOW_TOAST", message: `Milestone complete: ${week.milestone || `Week ${week.weekNumber}`}`, toastType: "success" }); return; }
 
     const signals = [];
+    const failures = [];
     let nextRoles = roles;
     for (const role of linked) {
       try {
@@ -3550,15 +3726,16 @@ function ZoneSkills({ data, dispatch }) {
         const newTarget = Number(out.newFitTarget) || role.fitTarget;
         nextRoles = nextRoles.map(r => r.id === role.id ? {
           ...r, fitTarget: newTarget, fitGap: Math.max(0, newTarget - r.fitBase),
-          segment: out.newSegment || r.segment, subScores: out.newSubScores || r.subScores,
+          segment: rescoredSegment(r, out.newSegment, nextRoles, data.settings), subScores: out.newSubScores || r.subScores,
           lastScored: now, lastActivity: now,
         } : r);
         if (out.promotionSignal) signals.push(`${role.role}: ${out.promotionReason || "promotion signal"}`);
-      } catch { /* API unavailable — milestone still recorded */ }
+      } catch (err) { failures.push(err?.message || String(err)); }
     }
-    if (nextRoles !== roles) await savePipeline(nextRoles);
-    if (signals.length) dispatch({ type: "SHOW_TOAST", message: `🚀 ${signals[0]}`, toastType: "success" });
-    else dispatch({ type: "SHOW_TOAST", message: `Milestone complete${linked.length ? " · roles rescored" : ""}`, toastType: "success" });
+    if (nextRoles !== roles && !(await savePipeline(nextRoles))) return;
+    if (failures.length) dispatch({ type: "SHOW_TOAST", message: `Milestone saved, but ${failures.length} of ${linked.length} linked role${linked.length === 1 ? "" : "s"} couldn't be rescored (${failures[0]}). Tap Mark Complete to retry.`, toastType: "error" });
+    else if (signals.length) dispatch({ type: "SHOW_TOAST", message: `🚀 ${signals[0]}`, toastType: "success" });
+    else dispatch({ type: "SHOW_TOAST", message: "Milestone complete · roles rescored", toastType: "success" });
   };
 
   const onPractice = (track, week, opId) => {
@@ -3567,7 +3744,7 @@ function ZoneSkills({ data, dispatch }) {
   };
 
   const setStatus = (trackId, status) => saveSkills(tracks.map(t => t.trackId === trackId ? { ...t, status, lastActivity: new Date().toISOString() } : t));
-  const deleteTrack = (trackId) => { saveSkills(tracks.filter(t => t.trackId !== trackId)); setOpenId(null); dispatch({ type: "SHOW_TOAST", message: "Track removed", toastType: "info" }); };
+  const deleteTrack = async (trackId) => { setOpenId(null); const ok = await saveSkills(tracks.filter(t => t.trackId !== trackId)); if (ok) dispatch({ type: "SHOW_TOAST", message: "Track removed", toastType: "info" }); };
 
   const activeCount = tracks.filter(t => t.status === "ACTIVE").length;
   const stalledCount = tracks.filter(trackStalled).length;
@@ -3590,6 +3767,14 @@ function ZoneSkills({ data, dispatch }) {
         </div>
       )}
 
+      <NewTrackSheet open={addOpen} onClose={() => setAddOpen(false)} onAdd={addTrack} roles={roles} settings={data.settings} />
+      <TrackDrawer
+        track={openTrack} data={data} dispatch={dispatch} generating={generating}
+        onGenerate={generateCurriculum} onToggleTask={toggleTask} onCompleteMilestone={completeMilestone}
+        onPractice={onPractice} onSetStatus={setStatus} onDelete={deleteTrack} onClose={() => setOpenId(null)}
+      />
+
+      {/* After TrackDrawer so it stacks above it; both are z-40 */}
       {prompt && (
         <div className="fixed inset-0 z-40 bg-black/60 flex items-end justify-center" onClick={() => setPrompt(null)}>
           <div className="w-full max-w-lg" onClick={e => e.stopPropagation()}>
@@ -3598,13 +3783,6 @@ function ZoneSkills({ data, dispatch }) {
           </div>
         </div>
       )}
-
-      <NewTrackSheet open={addOpen} onClose={() => setAddOpen(false)} onAdd={addTrack} roles={roles} settings={data.settings} />
-      <TrackDrawer
-        track={openTrack} data={data} dispatch={dispatch} generating={generating}
-        onGenerate={generateCurriculum} onToggleTask={toggleTask} onCompleteMilestone={completeMilestone}
-        onPractice={onPractice} onSetStatus={setStatus} onDelete={deleteTrack} onClose={() => setOpenId(null)}
-      />
     </div>
   );
 }
@@ -3740,6 +3918,13 @@ export default function CareerOS() {
   const bootRef = useRef(false);
 
   useEffect(() => {
+    onSaveStatus = ok => dispatch(ok
+      ? { type: "CLEAR_ERROR" }
+      : { type: "SET_ERROR", error: "Couldn't save to storage. Recent changes will be lost when you close or reload the app." });
+    return () => { onSaveStatus = null; };
+  }, []);
+
+  useEffect(() => {
     if (bootRef.current) return;
     bootRef.current = true;
     (async () => {
@@ -3763,11 +3948,14 @@ export default function CareerOS() {
 
       const type = importType.type;
       let toastMsg = `Imported: ${importType.label}`;
+      let toastType = "success";
 
       if (type === "career-profile") {
         const { profilePatch, vocabPatch } = parseCareerProfile(parsed.sections);
+        if (!Object.keys(profilePatch).length) throw new Error("no career data could be read. Check that the text follows the OP-01 format");
+        const unread = unreadProfileSections(parsed.sections, profilePatch);
         const newProfile = mergeProfile(state.data.profile, profilePatch);
-        await saveData("profile", newProfile);
+        await saveDataOrThrow("profile", newProfile);
         dispatch({ type: "DATA_UPDATED", key: "profile", value: { ...newProfile, lastUpdated: new Date().toISOString() } });
 
         if (vocabPatch.mandatoryReframes?.length) {
@@ -3776,15 +3964,16 @@ export default function CareerOS() {
             employerName: profilePatch.identity?.employer || state.data.vocab.employerName,
             mandatoryReframes: mergeReframes(state.data.vocab.mandatoryReframes, vocabPatch.mandatoryReframes),
           };
-          await saveData("vocab", newVocab);
+          await saveDataOrThrow("vocab", newVocab);
           dispatch({ type: "DATA_UPDATED", key: "vocab", value: { ...newVocab, lastUpdated: new Date().toISOString() } });
         }
-        toastMsg = "Career profile imported ✓";
+        if (unread.length) { toastMsg = `Career profile imported, but couldn't read: ${unread.join(", ").replace(/_/g, " ").toLowerCase()}. Add these by hand.`; toastType = "info"; }
+        else toastMsg = "Career profile imported ✓";
       } else if (type === "star-stories") {
         const before = state.data.stars.stories?.length || 0;
         const stories = parseStarStories(parsed.sections, state.data.stars.stories);
         const newStars = { ...state.data.stars, stories };
-        await saveData("stars", newStars);
+        await saveDataOrThrow("stars", newStars);
         dispatch({ type: "DATA_UPDATED", key: "stars", value: { ...newStars, lastUpdated: new Date().toISOString() } });
         toastMsg = `Imported ${stories.length - before} new (${stories.length} total) stories ✓`;
       } else if (type === "mock-results") {
@@ -3797,7 +3986,7 @@ export default function CareerOS() {
             : s);
         const session = { date: mock.date, role: mock.role, source: mock.source, questionsAsked: mock.questionsAsked, scores: mock.averages, actions: mock.actions };
         const newStars = { ...state.data.stars, stories, mockSessions: [...(state.data.stars.mockSessions || []), session] };
-        await saveData("stars", newStars);
+        await saveDataOrThrow("stars", newStars);
         dispatch({ type: "DATA_UPDATED", key: "stars", value: { ...newStars, lastUpdated: now } });
         toastMsg = `Mock logged · ${used.size} stories rehearsed ✓`;
       } else if (type === "practice-results") {
@@ -3817,7 +4006,7 @@ export default function CareerOS() {
           ? { ...t, practiceResults: [...(t.practiceResults || []), entry], lastActivity: now }
           : t);
         const nextSkills = { ...state.data.skills, tracks: nextTracks };
-        await saveData("skills", nextSkills);
+        await saveDataOrThrow("skills", nextSkills);
         dispatch({ type: "DATA_UPDATED", key: "skills", value: { ...nextSkills, lastUpdated: now } });
         toastMsg = `Practice logged → ${match.name}${pr.score != null ? ` (${pr.score}%)` : ""} ✓`;
       } else if (type === "red-team") {
@@ -3832,7 +4021,7 @@ export default function CareerOS() {
           ? { ...r, redTeamFindings: [...(r.redTeamFindings || []), finding], lastActivity: new Date().toISOString() }
           : r);
         const nextPipeline = { ...state.data.pipeline, roles: nextRoles };
-        await saveData("pipeline", nextPipeline);
+        await saveDataOrThrow("pipeline", nextPipeline);
         dispatch({ type: "DATA_UPDATED", key: "pipeline", value: { ...nextPipeline, lastUpdated: new Date().toISOString() } });
         toastMsg = `Red-team findings → ${match.role || match.company} ✓`;
       } else {
@@ -3843,7 +4032,7 @@ export default function CareerOS() {
           ...currentData,
           _lastImport: { type, date: parsed.metadata.date, raw: mdText, importedAt: new Date().toISOString() },
         };
-        await saveData(key, updatedData);
+        await saveDataOrThrow(key, updatedData);
         dispatch({ type: "DATA_UPDATED", key, value: { ...updatedData, lastUpdated: new Date().toISOString() } });
       }
 
@@ -3852,7 +4041,7 @@ export default function CareerOS() {
       dispatch({ type: "DATA_UPDATED", key: "settings", value: newSettings });
 
       dispatch({ type: "BUMP_IMPORT" });
-      dispatch({ type: "SHOW_TOAST", message: toastMsg, toastType: "success" });
+      dispatch({ type: "SHOW_TOAST", message: toastMsg, toastType });
     } catch (err) {
       dispatch({ type: "SHOW_TOAST", message: `Import failed: ${err.message}`, toastType: "error" });
     }
